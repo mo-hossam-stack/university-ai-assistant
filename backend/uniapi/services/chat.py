@@ -9,11 +9,14 @@ from groq.types.chat import ChatCompletionMessageParam
 
 from .classifier import classify_intent
 from .conversation import (
+    ConversationFull,
     HistoryMessage,
+    conversation_size,
     create_conversation,
     get_conversation,
     load_history,
     save_messages,
+    MAX_CONVERSATION_MESSAGES,
 )
 from .knowledge import build_system_prompt
 from .llm import get_groq_client
@@ -34,6 +37,11 @@ class ChatService:
             history: list[HistoryMessage] = []
         else:
             conversation = get_conversation(conversation_id)
+            # Fail fast before paid LLM work; save_messages keeps the race-safe check.
+            if conversation_size(conversation) + 2 > MAX_CONVERSATION_MESSAGES:
+                raise ConversationFull(
+                    "conversation has reached its maximum message count"
+                )
             history = load_history(conversation)
 
         intent = classify_intent(user_message)
