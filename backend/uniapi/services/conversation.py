@@ -11,6 +11,7 @@ from groq.types.chat import (
 )
 
 from ..models import Conversation, Message
+from .summarization import maybe_summarize
 
 logger = logging.getLogger(__name__)
 
@@ -122,3 +123,4 @@ def save_messages(
             conversation.title = user_message[:255]
             update_fields.append("title")
         conversation.save(update_fields=update_fields)
+        transaction.on_commit(lambda: maybe_summarize(conversation))
