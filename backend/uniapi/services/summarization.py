@@ -27,7 +27,7 @@ def maybe_summarize(conversation: Conversation) -> None:
     """Fold older messages into conversation.summary. Never raises."""
     try:
         _maybe_summarize(conversation)
-    except Exception:
+    except Exception:  # noqa: BLE001 - summarization must never break chat
         logger.warning("summary failed conversation_id=%s", conversation.id)
 
 

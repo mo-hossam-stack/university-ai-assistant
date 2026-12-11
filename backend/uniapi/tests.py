@@ -21,7 +21,7 @@ from .exceptions import api_exception_handler
 from .models import Conversation, Message
 from .services import classifier, knowledge, llm
 from .services.conversation import ConversationFull, load_history, save_messages
-from .services.summarization import SUMMARY_INTERVAL, maybe_summarize
+from .services.summarization import maybe_summarize
 
 HIGH_RATE = patch.object(
     SimpleRateThrottle, "THROTTLE_RATES", {"anon": "100000/min"}
