@@ -21,6 +21,7 @@ from .exceptions import api_exception_handler
 from .models import Conversation, Message
 from .services import classifier, knowledge, llm
 from .services.conversation import ConversationFull, load_history, save_messages
+from .services.summarization import maybe_summarize
 
 HIGH_RATE = patch.object(
     SimpleRateThrottle, "THROTTLE_RATES", {"anon": "100000/min"}
@@ -565,3 +566,46 @@ class KnowledgeServiceTests(SimpleTestCase):
             self.assertEqual(
                 knowledge.build_system_prompt(knowledge.OUT_OF_SCOPE), "TEMPLATE"
             )
+
+
+class SummarizationTests(TestCase):
+    def _seed(self, n):
+        conv = Conversation.objects.create()
+        for i in range(n):
+            Message.objects.create(
+                conversation=conv, role=Message.Role.USER, content=f"u{i}"
+            )
+        return conv
+
+    def test_no_call_below_threshold(self):
+        conv = self._seed(25)  # outside window = 5
+        client = _fake_client(_llm_response("summary"))
+        with patch(
+            "uniapi.services.summarization.get_groq_client", return_value=client
+        ) as get_client:
+            maybe_summarize(conv)
+        get_client.assert_not_called()
+        conv.refresh_from_db()
+        self.assertEqual(conv.summary, "")
+
+    def test_summarizes_at_interval_and_persists(self):
+        conv = self._seed(40)  # outside = 20 == interval
+        client = _fake_client(_llm_response("rolled summary"))
+        with patch(
+            "uniapi.services.summarization.get_groq_client", return_value=client
+        ):
+            maybe_summarize(conv)
+        conv.refresh_from_db()
+        self.assertEqual(conv.summary, "rolled summary")
+
+    def test_failure_keeps_old_summary(self):
+        conv = self._seed(40)
+        conv.summary = "old"
+        conv.save(update_fields=["summary"])
+        client = _fake_client(RuntimeError("boom"))
+        with patch(
+            "uniapi.services.summarization.get_groq_client", return_value=client
+        ):
+            maybe_summarize(conv)  # must not raise
+        conv.refresh_from_db()
+        self.assertEqual(conv.summary, "old")
