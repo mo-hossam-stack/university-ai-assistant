@@ -9,6 +9,7 @@ from groq.types.chat import ChatCompletionMessageParam
 
 from .classifier import classify_intent
 from .conversation import (
+    MAX_CONVERSATION_MESSAGES,
     ConversationFull,
     HistoryMessage,
     conversation_size,
@@ -16,7 +17,6 @@ from .conversation import (
     get_conversation,
     load_history,
     save_messages,
-    MAX_CONVERSATION_MESSAGES,
 )
 from .knowledge import build_system_prompt
 from .llm import get_groq_client
