@@ -14,6 +14,7 @@ class Conversation(models.Model):
         blank=True,
         default="",
     )
+    summary = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
