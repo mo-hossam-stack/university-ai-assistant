@@ -18,7 +18,7 @@ from rest_framework.throttling import SimpleRateThrottle
 
 from .checks import check_required_env_vars
 from .exceptions import api_exception_handler
-from .models import Conversation, Message
+from .models import Conversation, KnowledgeDocument, Message
 from .services import classifier, knowledge, llm
 from .services.conversation import ConversationFull, load_history, save_messages
 from .services.summarization import maybe_summarize
@@ -476,8 +476,17 @@ class ClassifierServiceTests(SimpleTestCase):
                 )
 
 
-class KnowledgeServiceTests(SimpleTestCase):
+class KnowledgeDocumentSeedTests(TestCase):
+    def test_data_migration_seeds_every_domain(self):
+        self.assertEqual(
+            set(KnowledgeDocument.objects.values_list("domain", flat=True)),
+            set(knowledge.INTENT_DATA_MAP),
+        )
+
+
+class KnowledgeServiceTests(TestCase):
     def setUp(self):
+        KnowledgeDocument.objects.all().delete()
         knowledge._template_cache = None
         knowledge._per_intent_cache.clear()
 
@@ -525,6 +534,39 @@ class KnowledgeServiceTests(SimpleTestCase):
                 path.write_text("{broken", encoding="utf-8")
                 second = knowledge.load_knowledge_for_intent("portal_help")
         self.assertEqual(first, second)
+
+    def test_database_document_takes_precedence_over_file(self):
+        KnowledgeDocument.objects.create(
+            domain="portal_help",
+            content={"title": "DB", "facts": ["db fact"], "faq": []},
+        )
+        result = knowledge.load_knowledge_for_intent("portal_help")
+        self.assertIn("db fact", result)
+        self.assertIn("FILE: portal_help.json", result)
+
+    def test_document_is_served_without_a_file(self):
+        KnowledgeDocument.objects.create(
+            domain="portal_help",
+            content={"title": "DB", "facts": ["db fact"], "faq": []},
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(knowledge, "DATA_DIR", Path(tmp)),
+        ):
+            result = knowledge.load_knowledge_for_intent("portal_help")
+        self.assertIn("db fact", result)
+
+    def test_saving_a_document_clears_the_cache(self):
+        self.assertNotIn(
+            "db fact", knowledge.load_knowledge_for_intent("portal_help")
+        )
+        KnowledgeDocument.objects.create(
+            domain="portal_help",
+            content={"title": "DB", "facts": ["db fact"], "faq": []},
+        )
+        self.assertIn(
+            "db fact", knowledge.load_knowledge_for_intent("portal_help")
+        )
 
     def test_missing_template_uses_fallback(self):
         with (
