@@ -17,4 +17,4 @@ class ConversationAdmin(admin.ModelAdmin):
 
 @admin.register(KnowledgeDocument)
 class KnowledgeDocumentAdmin(admin.ModelAdmin):
-    list_display = ("domain",)
+    list_display = ("domain", "updated_at")
