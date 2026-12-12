@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 MAX_HISTORY_MESSAGES = 20
 MAX_HISTORY_TOKENS = 6000
+# Safety cap (kept even with summaries; summary covers dropped context, not size).
 MAX_CONVERSATION_MESSAGES = 500
 
 
