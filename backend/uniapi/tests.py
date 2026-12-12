@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import patch
 
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.test import SimpleTestCase, TestCase, override_settings
 from groq import APIError as GroqAPIError
@@ -482,6 +483,33 @@ class KnowledgeDocumentSeedTests(TestCase):
             set(KnowledgeDocument.objects.values_list("domain", flat=True)),
             set(knowledge.INTENT_DATA_MAP),
         )
+
+
+class KnowledgeDocumentValidationTests(TestCase):
+    def _document(self, content):
+        return KnowledgeDocument(domain="test_domain", content=content)
+
+    def test_valid_document_passes(self):
+        self._document(
+            {"title": "T", "facts": ["f"], "faq": [{"q": "q", "a": "a"}]}
+        ).full_clean()
+
+    def test_non_object_content_is_rejected(self):
+        with self.assertRaisesMessage(ValidationError, "must be a JSON object"):
+            self._document(["not", "an", "object"]).full_clean()
+
+    def test_missing_keys_are_rejected(self):
+        with self.assertRaises(ValidationError) as ctx:
+            self._document({"title": "T"}).full_clean()
+        message = str(ctx.exception)
+        self.assertIn("facts", message)
+        self.assertIn("faq", message)
+
+    def test_non_list_facts_are_rejected(self):
+        with self.assertRaisesMessage(ValidationError, "must be a list"):
+            self._document(
+                {"title": "T", "facts": "nope", "faq": []}
+            ).full_clean()
 
 
 class KnowledgeServiceTests(TestCase):

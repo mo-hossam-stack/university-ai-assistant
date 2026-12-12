@@ -1,6 +1,9 @@
 import uuid
 
+from django.core.exceptions import ValidationError
 from django.db import models
+
+KNOWLEDGE_REQUIRED_KEYS = ("title", "facts", "faq")
 
 
 class Conversation(models.Model):
@@ -75,6 +78,23 @@ class KnowledgeDocument(models.Model):
 
     class Meta:
         ordering = ["domain"]
+
+    def clean(self) -> None:
+        super().clean()
+        if not isinstance(self.content, dict):
+            raise ValidationError(
+                {"content": "Knowledge content must be a JSON object."}
+            )
+        missing = [
+            key for key in KNOWLEDGE_REQUIRED_KEYS if key not in self.content
+        ]
+        if missing:
+            raise ValidationError(
+                {"content": f"Missing required keys: {', '.join(missing)}."}
+            )
+        for key in ("facts", "faq"):
+            if not isinstance(self.content[key], list):
+                raise ValidationError({"content": f"'{key}' must be a list."})
 
     def __str__(self) -> str:
         return str(self.domain)
