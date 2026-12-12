@@ -3,7 +3,12 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from typing import Any
 
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+from ..models import KnowledgeDocument
 from .classifier import INTENT_DATA_MAP, OUT_OF_SCOPE
 
 logger = logging.getLogger(__name__)
@@ -30,8 +35,23 @@ def load_template() -> str:
     return _template_cache
 
 
+def _load_knowledge_data(intent: str, filename: str) -> Any:
+    """Load knowledge from the database first, then the bundled JSON file."""
+    document = KnowledgeDocument.objects.filter(domain=intent).first()
+    if document is not None:
+        return document.content
+
+    filepath = DATA_DIR / filename
+    try:
+        with open(filepath, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, FileNotFoundError) as e:
+        logger.warning("Knowledge file %s unavailable: %s", filename, e)
+        return None
+
+
 def load_knowledge_for_intent(intent: str) -> str:
-    """Load and format the JSON knowledge file for a given intent."""
+    """Load and format the JSON knowledge for a given intent."""
     if intent == OUT_OF_SCOPE:
         return ""
 
@@ -42,23 +62,25 @@ def load_knowledge_for_intent(intent: str) -> str:
     if filename in _per_intent_cache:
         return _per_intent_cache[filename]
 
-    filepath = DATA_DIR / filename
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        formatted = json.dumps(data, ensure_ascii=False, indent=2)
-        result = (
-            f"========================\n"
-            f"FILE: {filename}\n"
-            f"========================\n"
-            f"{formatted}"
-        )
-    except (json.JSONDecodeError, FileNotFoundError) as e:
-        logger.warning("Knowledge file %s unavailable: %s", filename, e)
+    data = _load_knowledge_data(intent, filename)
+    if data is None:
         return ""
+
+    formatted = json.dumps(data, ensure_ascii=False, indent=2)
+    result = (
+        f"========================\n"
+        f"FILE: {filename}\n"
+        f"========================\n"
+        f"{formatted}"
+    )
 
     _per_intent_cache[filename] = result
     return result
+
+
+@receiver(post_save, sender=KnowledgeDocument)
+def _clear_knowledge_cache(**kwargs: Any) -> None:
+    _per_intent_cache.clear()
 
 
 def build_system_prompt(intent: str) -> str:
