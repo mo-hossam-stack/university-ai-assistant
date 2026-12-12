@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conversation, Message
+from .models import Conversation, KnowledgeDocument, Message
 
 
 class MessageInline(admin.TabularInline):
@@ -13,3 +13,8 @@ class MessageInline(admin.TabularInline):
 class ConversationAdmin(admin.ModelAdmin):
     list_display = ("id", "title", "created_at", "updated_at")
     inlines = [MessageInline]
+
+
+@admin.register(KnowledgeDocument)
+class KnowledgeDocumentAdmin(admin.ModelAdmin):
+    list_display = ("domain",)
