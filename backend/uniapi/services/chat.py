@@ -41,9 +41,16 @@ class ChatService:
 
         messages: list[ChatCompletionMessageParam] = [
             {"role": "system", "content": system_prompt},
-            *history,
-            {"role": "user", "content": user_message},
         ]
+        if conversation and conversation.summary:
+            messages.append(
+                {
+                    "role": "system",
+                    "content": f"Conversation summary:\n{conversation.summary}",
+                }
+            )
+        messages.extend(history)
+        messages.append({"role": "user", "content": user_message})
 
         logger.info(
             "chat request request_id=%s conversation_id=%s msg_len=%d "

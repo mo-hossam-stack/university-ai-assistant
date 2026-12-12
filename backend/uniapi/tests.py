@@ -609,3 +609,45 @@ class SummarizationTests(TestCase):
             maybe_summarize(conv)  # must not raise
         conv.refresh_from_db()
         self.assertEqual(conv.summary, "old")
+
+class SummaryInPromptTests(APITestCase):
+    def setUp(self):
+        self.url = "/api/chat_with_unihelp/"
+
+    @override_settings(GROQ_MODEL="test-model")
+    def test_summary_prepended_before_history_once(self):
+        conv = Conversation.objects.create(summary="earlier facts")
+        Message.objects.create(
+            conversation=conv, role=Message.Role.USER, content="first"
+        )
+        Message.objects.create(
+            conversation=conv, role=Message.Role.ASSISTANT, content="reply"
+        )
+        captured = []
+
+        def capture(**kwargs):
+            captured.append(kwargs["messages"])
+            return _llm_response("ok")
+
+        client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=capture))
+        )
+        with patch(
+            "uniapi.services.chat.get_groq_client", return_value=client
+        ), _patch_classifier():
+            resp = self.client.post(
+                self.url,
+                {"message": "next", "conversation_id": str(conv.id)},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        msgs = captured[0]
+        self.assertEqual(msgs[0]["role"], "system")
+        self.assertEqual(msgs[1]["role"], "system")
+        self.assertIn("earlier facts", msgs[1]["content"])
+        # summary appears once and before history
+        summary_idxs = [i for i, m in enumerate(msgs) if "earlier facts" in m["content"]]
+        self.assertEqual(summary_idxs, [1])
+        history_start = next(i for i, m in enumerate(msgs) if m["content"] == "first")
+        self.assertLess(summary_idxs[0], history_start)
+
