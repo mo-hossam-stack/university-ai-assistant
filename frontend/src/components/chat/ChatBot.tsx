@@ -4,7 +4,7 @@ import { WelcomeScreen } from "./WelcomeScreen"
 import { ChatInput } from "./ChatInput"
 import TypingIndicator from "./TypingIndicator"
 import { Toast } from "../common/Toast"
-import { ApiError, promptOpenai } from "@/lib/services/api"
+import { askWithRetry } from "@/lib/chat"
 import {
   loadStoredChat,
   persistChat,
@@ -117,20 +117,11 @@ const ChatBot = ({ goHomeRef }: ChatBotProps) => {
       const currentConversationId = conversationId
 
       try {
-        const ask = (conversationId: string | null) =>
-          promptOpenai({ message: messageText, conversation_id: conversationId })
-
-        const response = await ask(currentConversationId).catch((err) => {
-          if (
-            currentConversationId &&
-            err instanceof ApiError &&
-            err.code === "CONVERSATION_NOT_FOUND"
-          ) {
-            setConversationId(null)
-            return ask(null)
-          }
-          throw err
-        })
+        const response = await askWithRetry(
+          messageText,
+          currentConversationId,
+          () => setConversationId(null)
+        )
 
         if (generationRef.current !== generation) return
 
