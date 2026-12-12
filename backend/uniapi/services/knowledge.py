@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from django.db.models.signals import post_save
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from ..models import KnowledgeDocument
@@ -78,7 +78,7 @@ def load_knowledge_for_intent(intent: str) -> str:
     return result
 
 
-@receiver(post_save, sender=KnowledgeDocument)
+@receiver([post_save, post_delete], sender=KnowledgeDocument)
 def _clear_knowledge_cache(**kwargs: Any) -> None:
     _per_intent_cache.clear()
 

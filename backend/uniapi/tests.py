@@ -568,6 +568,19 @@ class KnowledgeServiceTests(TestCase):
             "db fact", knowledge.load_knowledge_for_intent("portal_help")
         )
 
+    def test_deleting_a_document_clears_the_cache(self):
+        document = KnowledgeDocument.objects.create(
+            domain="portal_help",
+            content={"title": "DB", "facts": ["db fact"], "faq": []},
+        )
+        self.assertIn(
+            "db fact", knowledge.load_knowledge_for_intent("portal_help")
+        )
+        document.delete()
+        self.assertNotIn(
+            "db fact", knowledge.load_knowledge_for_intent("portal_help")
+        )
+
     def test_missing_template_uses_fallback(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
