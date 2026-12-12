@@ -20,7 +20,12 @@ from .checks import check_required_env_vars
 from .exceptions import api_exception_handler
 from .models import Conversation, KnowledgeDocument, Message
 from .services import classifier, knowledge, llm
-from .services.conversation import ConversationFull, load_history, save_messages
+from .services.conversation import (
+    MAX_CONVERSATION_MESSAGES,
+    ConversationFull,
+    load_history,
+    save_messages,
+)
 from .services.summarization import maybe_summarize
 
 HIGH_RATE = patch.object(
@@ -651,6 +656,37 @@ class SummarizationTests(TestCase):
             maybe_summarize(conv)  # must not raise
         conv.refresh_from_db()
         self.assertEqual(conv.summary, "old")
+
+class ConversationFullFailFastTests(APITestCase):
+    def setUp(self):
+        self.url = "/api/chat_with_unihelp/"
+
+    @override_settings(GROQ_MODEL="test-model")
+    def test_full_conversation_rejected_before_llm(self):
+        conv = Conversation.objects.create()
+        for _ in range(MAX_CONVERSATION_MESSAGES):
+            Message.objects.create(
+                conversation=conv, role=Message.Role.USER, content="x"
+            )
+
+        chat_client = _fake_client(_llm_response("should not run"))
+        cls_client = _fake_client(_llm_response("GENERAL_INFO"))
+        with patch(
+            "uniapi.services.chat.get_groq_client", return_value=chat_client
+        ) as chat_get, patch(
+            "uniapi.services.classifier.get_groq_client", return_value=cls_client
+        ) as cls_get:
+            resp = self.client.post(
+                self.url,
+                {"message": "hi", "conversation_id": str(conv.id)},
+                format="json",
+            )
+
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(resp.data["code"], "CONVERSATION_FULL")
+        chat_get.assert_not_called()
+        cls_get.assert_not_called()
+
 
 class SummaryInPromptTests(APITestCase):
     def setUp(self):
