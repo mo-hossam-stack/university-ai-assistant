@@ -8,7 +8,7 @@ interface ChatRequest {
   conversation_id?: string | null
 }
 
-interface ChatResponse {
+export interface ChatResponse {
   response: string
   conversation_id: string
   tokens_used: number
@@ -19,6 +19,14 @@ interface ApiErrorResponse {
   code?: string
 }
 
+interface ErrorLike {
+  code?: string
+  response?: {
+    status: number
+    data?: ApiErrorResponse
+  }
+}
+
 export class ApiError extends Error {
   code?: string
 
@@ -27,6 +35,33 @@ export class ApiError extends Error {
     this.name = "ApiError"
     this.code = code
   }
+}
+
+export function toApiError(error: ErrorLike): ApiError {
+  if (error.response) {
+    const message = error.response.data?.error || "Server error occurred"
+    const status = error.response.status
+
+    if (status === 429) {
+      return new ApiError("Too many requests. Please wait a moment.")
+    }
+
+    if (status >= 500) {
+      return new ApiError("Server is taking a break. Please try again.")
+    }
+
+    return new ApiError(message, error.response.data?.code)
+  }
+
+  if (error.code === "ECONNABORTED") {
+    return new ApiError("Request timed out. Please check your connection.")
+  }
+
+  if (!navigator.onLine) {
+    return new ApiError("You're offline. Please check your connection.")
+  }
+
+  return new ApiError("Unable to connect. Please try again.")
 }
 
 const apiClient = axios.create({
@@ -40,30 +75,7 @@ const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorResponse>) => {
-    if (error.response) {
-      const message = error.response.data?.error || "Server error occurred"
-      const status = error.response.status
-
-      if (status === 429) {
-        throw new ApiError("Too many requests. Please wait a moment.")
-      }
-
-      if (status >= 500) {
-        throw new ApiError("Server is taking a break. Please try again.")
-      }
-
-      throw new ApiError(message, error.response.data?.code)
-    }
-
-    if (error.code === "ECONNABORTED") {
-      throw new ApiError("Request timed out. Please check your connection.")
-    }
-
-    if (!navigator.onLine) {
-      throw new ApiError("You're offline. Please check your connection.")
-    }
-
-    throw new ApiError("Unable to connect. Please try again.")
+    throw toApiError(error)
   }
 )
 
