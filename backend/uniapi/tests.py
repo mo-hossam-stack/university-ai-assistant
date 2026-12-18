@@ -491,8 +491,11 @@ class KnowledgeDocumentSeedTests(TestCase):
 
 
 class KnowledgeDocumentValidationTests(TestCase):
+    def setUp(self):
+        KnowledgeDocument.objects.all().delete()
+
     def _document(self, content):
-        return KnowledgeDocument(domain="test_domain", content=content)
+        return KnowledgeDocument(domain="portal_help", content=content)
 
     def test_valid_document_passes(self):
         self._document(
@@ -502,6 +505,13 @@ class KnowledgeDocumentValidationTests(TestCase):
     def test_non_object_content_is_rejected(self):
         with self.assertRaisesMessage(ValidationError, "must be a JSON object"):
             self._document(["not", "an", "object"]).full_clean()
+
+    def test_unknown_domain_is_rejected(self):
+        document = KnowledgeDocument(
+            domain="typo", content={"title": "T", "facts": [], "faq": []}
+        )
+        with self.assertRaisesMessage(ValidationError, "Unknown knowledge domain"):
+            document.full_clean()
 
     def test_missing_keys_are_rejected(self):
         with self.assertRaises(ValidationError) as ctx:
@@ -567,6 +577,23 @@ class KnowledgeServiceTests(TestCase):
                 path.write_text("{broken", encoding="utf-8")
                 second = knowledge.load_knowledge_for_intent("portal_help")
         self.assertEqual(first, second)
+
+    def test_cache_expires_after_ttl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "portal_help.json"
+            path.write_text(json.dumps({"help": "old"}), encoding="utf-8")
+            with patch.object(knowledge, "DATA_DIR", Path(tmp)):
+                with patch.object(knowledge, "monotonic", return_value=100.0):
+                    first = knowledge.load_knowledge_for_intent("portal_help")
+                path.write_text(json.dumps({"help": "new"}), encoding="utf-8")
+                with patch.object(
+                    knowledge,
+                    "monotonic",
+                    return_value=100.0 + knowledge.KNOWLEDGE_CACHE_TTL_SECONDS,
+                ):
+                    second = knowledge.load_knowledge_for_intent("portal_help")
+        self.assertIn("old", first)
+        self.assertIn("new", second)
 
     def test_database_document_takes_precedence_over_file(self):
         KnowledgeDocument.objects.create(
