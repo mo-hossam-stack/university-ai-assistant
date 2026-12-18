@@ -1,3 +1,9 @@
+import "@testing-library/jest-dom/vitest"
+import { cleanup } from "@testing-library/react"
+import { afterEach } from "vitest"
+
+afterEach(cleanup)
+
 // Node 26 ships an experimental localStorage global that shadows jsdom's.
 // Fall back to an in-memory Storage when jsdom's is unavailable.
 if (typeof window !== "undefined" && !window.localStorage) {
