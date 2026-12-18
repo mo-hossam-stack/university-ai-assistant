@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from django.db.models.signals import post_delete, post_save
@@ -18,7 +19,9 @@ PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 _template_cache: str | None = None
-_per_intent_cache: dict[str, str] = {}
+# filename -> (cached_at, formatted knowledge); the TTL bounds staleness across workers
+_per_intent_cache: dict[str, tuple[float, str]] = {}
+KNOWLEDGE_CACHE_TTL_SECONDS = 60
 
 
 def load_template() -> str:
@@ -50,6 +53,16 @@ def _load_knowledge_data(intent: str, filename: str) -> Any:
         return None
 
 
+def _cached_knowledge(filename: str) -> str | None:
+    entry = _per_intent_cache.get(filename)
+    if entry is None:
+        return None
+    cached_at, result = entry
+    if monotonic() - cached_at >= KNOWLEDGE_CACHE_TTL_SECONDS:
+        return None
+    return result
+
+
 def load_knowledge_for_intent(intent: str) -> str:
     """Load and format the JSON knowledge for a given intent."""
     if intent == OUT_OF_SCOPE:
@@ -59,8 +72,9 @@ def load_knowledge_for_intent(intent: str) -> str:
     if filename is None:
         return ""
 
-    if filename in _per_intent_cache:
-        return _per_intent_cache[filename]
+    cached = _cached_knowledge(filename)
+    if cached is not None:
+        return cached
 
     data = _load_knowledge_data(intent, filename)
     if data is None:
@@ -74,7 +88,7 @@ def load_knowledge_for_intent(intent: str) -> str:
         f"{formatted}"
     )
 
-    _per_intent_cache[filename] = result
+    _per_intent_cache[filename] = (monotonic(), result)
     return result
 
 

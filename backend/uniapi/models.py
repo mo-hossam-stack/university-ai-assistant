@@ -81,6 +81,11 @@ class KnowledgeDocument(models.Model):
 
     def clean(self) -> None:
         super().clean()
+        # Local import keeps models free of service imports at module load.
+        from .services.classifier import INTENT_DATA_MAP
+
+        if self.domain not in INTENT_DATA_MAP:
+            raise ValidationError({"domain": "Unknown knowledge domain."})
         if not isinstance(self.content, dict):
             raise ValidationError(
                 {"content": "Knowledge content must be a JSON object."}
